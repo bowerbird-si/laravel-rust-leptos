@@ -1,0 +1,35 @@
+# The package kit's pin and this package's settings for it.
+# `kit upgrade` updates [kit]; the rest is yours. Reference: the kit's README.
+
+[kit]
+version = "0.3.8"
+commit = "2db68313b812d75de3931337e05a6d81c6f70fd7"
+
+[package]
+name = "laravel-rust-leptos"
+slug = "leptos"
+language = "rust"
+kind = "original"
+description = "Leptos SSR, islands, server functions, and routing for Laravel for Rust. Community package, not affiliated with Laravel."
+status = "pre-release"          # pre-release until the first release, then alpha | beta | stable
+laravel = true
+maintenance = "active"          # active | maintenance | unmaintained
+security_sensitive = false
+trust_line = false              # the maintainers' decision; shows the trust line in the README
+used_in_bowerbird = false       # true only when Bowerbird runs it
+
+[readme]
+listed = false                  # true once the package's listing on oss.bowerbird.si is approved; the site lists only packages with true
+scorecard_badge = false         # true once an OpenSSF Scorecard report is published
+
+[ci]
+services = []                   # postgres, redis, mysql: started by `kit ci` in CI
+run_examples = ["quickstart"]   # examples to run, not just build
+
+[ci.env]
+CARGO_PROFILE_DEV_DEBUG = "0"
+CARGO_PROFILE_TEST_DEBUG = "0"
+CARGO_INCREMENTAL = "0"
+
+[ci.skip]
+# step = "Why this step doesn't apply, in a sentence."
