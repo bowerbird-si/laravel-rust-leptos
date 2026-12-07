@@ -80,6 +80,28 @@ routing.web(|route| {
 });
 ```
 
+## `cargo-leptos` layout
+
+`cargo-leptos` clears its configured `site-root` on every build. If your Laravel application stores
+tracked static files under `public/` (images, icons, downloads), point `[package.metadata.leptos]`
+at `target/site` rather than `public`, and copy only the built bundle files into `public/pkg`:
+
+```toml
+[package.metadata.leptos]
+output-name = "app"
+site-root = "target/site"
+site-pkg-dir = "pkg"
+bin-features = ["ssr"]
+bin-default-features = false
+lib-features = ["hydrate"]
+lib-default-features = false
+hash-files = false
+```
+
+`LeptosServiceProvider` computes SHA-256 `?v=<hash>` query strings directly from `public/pkg`
+(or from `laravel::embed!` assets), so `hash-files = false` avoids `hash.txt` writes in read-only
+production containers.
+
 ## Testing
 
 Import `laravel_leptos::LeptosTestResponseExt` and call `.assert_leptos()` on any Laravel

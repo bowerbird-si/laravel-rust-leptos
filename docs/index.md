@@ -1,7 +1,6 @@
 # laravel-rust-leptos
 
-Leptos 0.8 SSR, islands, server functions, and routing for Laravel for Rust. Community package,
-not affiliated with Laravel.
+Leptos 0.8 SSR, islands, server functions, and routing for Laravel for Rust.
 
 Community package, not affiliated with Laravel.
 
