@@ -10,7 +10,7 @@ cargo-fuzz = true
 [dependencies]
 http = "1"
 libfuzzer-sys = "0.4"
-multer = "3"
+mime = "0.3"
 url = "2"
 
 [[bin]]

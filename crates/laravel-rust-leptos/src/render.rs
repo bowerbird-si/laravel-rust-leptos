@@ -43,7 +43,6 @@ impl fmt::Debug for LeptosResponse {
         f.debug_struct("LeptosResponse")
             .field("use_shell", &self.use_shell)
             .field("status", &self.status)
-            .field("headers", &self.headers)
             .finish_non_exhaustive()
     }
 }
@@ -146,13 +145,20 @@ impl IntoResponse for LeptosResponse {
 }
 
 /// A completed asynchronous Leptos page or fragment.
-#[derive(Debug)]
 #[must_use]
 pub struct RenderedLeptosResponse {
     html: String,
     options: ResponseOptions,
     status: Option<StatusCode>,
     headers: HeaderMap,
+}
+
+impl fmt::Debug for RenderedLeptosResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RenderedLeptosResponse")
+            .field("status", &self.status)
+            .finish_non_exhaustive()
+    }
 }
 
 impl RenderedLeptosResponse {
@@ -506,6 +512,24 @@ fn build_http_response(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completed_response_debug_omits_contents() {
+        let options = ResponseOptions::new();
+        options.append_header(header::SET_COOKIE, HeaderValue::from_static("example-cookie"));
+        let response = RenderedLeptosResponse {
+            html: "<p>Example account markup</p>".to_owned(),
+            options,
+            status: Some(StatusCode::CREATED),
+            headers: HeaderMap::new(),
+        }
+        .with_header(header::X_CONTENT_TYPE_OPTIONS, "nosniff");
+        let debug = format!("{response:?}");
+        assert!(debug.contains("201"));
+        assert!(!debug.contains("Example account markup"));
+        assert!(!debug.contains("example-cookie"));
+        assert!(!debug.contains("nosniff"));
+    }
 
     #[test]
     fn deduplicate_title_keeps_first_title_only() {

@@ -17,14 +17,35 @@ pub(crate) fn check_media_type(headers: &HeaderMap, multipart: bool) -> Result<(
     if is_multipart != multipart {
         return Err(StatusCode::UNSUPPORTED_MEDIA_TYPE);
     }
-    if multipart
-        && value
-            .and_then(|value| multer::parse_boundary(value).ok())
-            .is_none_or(|b| b.is_empty())
-    {
+    if multipart && value.is_none_or(|value| !has_valid_boundary(value)) {
         return Err(StatusCode::BAD_REQUEST);
     }
     Ok(())
+}
+
+fn has_valid_boundary(value: &str) -> bool {
+    let Ok(media) = value.parse::<mime::Mime>() else {
+        return false;
+    };
+    if media.type_() != mime::MULTIPART || media.subtype() != mime::FORM_DATA {
+        return false;
+    }
+    let mut boundaries = media
+        .params()
+        .filter_map(|(name, value)| (name == mime::BOUNDARY).then_some(value.as_str()));
+    let Some(boundary) = boundaries.next() else {
+        return false;
+    };
+    boundaries.next().is_none() && valid_boundary(boundary)
+}
+
+fn valid_boundary(boundary: &str) -> bool {
+    // RFC 2046 section 5.1.1 uses 1–70 ASCII bchars, with no trailing space.
+    (1..=70).contains(&boundary.len())
+        && !boundary.ends_with(' ')
+        && boundary
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"'()+_,-./:=? ".contains(&b))
 }
 
 pub(crate) fn form_return_target(origin: &str, referer: Option<&str>) -> HeaderValue {
@@ -44,4 +65,21 @@ pub(crate) fn form_return_target(origin: &str, referer: Option<&str>) -> HeaderV
         HeaderValue::from_str(&target).ok()
     };
     target().unwrap_or_else(|| HeaderValue::from_static("/"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multipart_boundary_matches_the_mime_grammar() {
+        assert!(has_valid_boundary(
+            r#"multipart/form-data; boundary="form part 2""#
+        ));
+        assert!(has_valid_boundary("multipart/form-data; boundary=form-part"));
+        assert!(valid_boundary(&"a".repeat(70)));
+        assert!(!valid_boundary(&"a".repeat(71)));
+        assert!(!valid_boundary("form part "));
+        assert!(!valid_boundary("café"));
+    }
 }

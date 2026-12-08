@@ -22,7 +22,7 @@ default = ["ssr"]
 ssr = [
     "dep:any_spawner",
     "dep:cap-std",
-    "dep:multer",
+    "dep:mime",
     "dep:url",
     "dep:axum",
     "dep:http",
@@ -50,7 +50,7 @@ any_spawner = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 bytes = { workspace = true }
 url = { workspace = true, optional = true }
-multer = { workspace = true, optional = true }
+mime = { workspace = true, optional = true }
 cap-std = { workspace = true, optional = true }
 futures = { workspace = true }
 http = { workspace = true, optional = true }

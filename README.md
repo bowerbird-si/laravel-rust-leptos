@@ -107,7 +107,7 @@ See the [guide](https://github.com/bowerbird-si/laravel-rust-leptos/blob/main/do
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-19 tests · 1 fuzz target (counted by `kit readme`)
+21 tests · 1 fuzz target (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
