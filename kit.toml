@@ -11,7 +11,7 @@ slug = "leptos"
 language = "rust"
 kind = "original"
 description = "Leptos SSR, islands, server functions, and routing for Laravel for Rust. Community package, not affiliated with Laravel."
-status = "pre-release"          # pre-release until the first release, then alpha | beta | stable
+status = "alpha"          # pre-release until the first release, then alpha | beta | stable
 laravel = true
 maintenance = "active"          # active | maintenance | unmaintained
 security_sensitive = true
@@ -19,12 +19,12 @@ trust_line = false              # the maintainers' decision; shows the trust lin
 used_in_bowerbird = false       # true only when Bowerbird runs it
 
 [readme]
-listed = false                  # true once the package's listing on oss.bowerbird.si is approved; the site lists only packages with true
+listed = true                  # true once the package's listing on oss.bowerbird.si is approved; the site lists only packages with true
 scorecard_badge = false         # true once an OpenSSF Scorecard report is published
 
 [ci]
 services = []                   # postgres, redis, mysql: started by `kit ci` in CI
-run_examples = ["quickstart"]   # examples to run, not just build
+run_examples = ["quickstart", "cookbook"]   # examples to run, not just build
 
 [ci.env]
 CARGO_PROFILE_DEV_DEBUG = "0"

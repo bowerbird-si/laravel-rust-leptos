@@ -1,12 +1,12 @@
 # laravel-rust-leptos
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-leptos/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-leptos/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://github.com/bowerbird-si/laravel-rust-leptos/blob/main/docs/index.md) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-leptos/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-leptos/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-leptos?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-leptos) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-leptos?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-leptos) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
 Leptos 0.8 SSR, islands, server functions, and routing for Laravel for Rust. Community package, not affiliated with Laravel.
 
-**Status:** in development, not released yet.
+**Status:** alpha. The first release is for trying the adapter and giving feedback.
 
 ## What it provides
 
@@ -19,84 +19,34 @@ Leptos 0.8 SSR, islands, server functions, and routing for Laravel for Rust. Com
 
 ## Quick start
 
-```toml
-[dependencies]
-laravel-rust-leptos = { git = "https://github.com/bowerbird-si/laravel-rust-leptos", default-features = false }
-leptos = { version = "0.8", features = ["islands"] }
-
-[features]
-ssr = ["laravel-rust-leptos/ssr", "leptos/ssr"]
-hydrate = ["leptos/hydrate"]
+```shellscript
+cargo add laravel-rust-leptos@0.1
+cargo add leptos@0.8 --features ssr
 ```
+
+Register `LeptosServiceProvider::new()` on your Laravel application. On a server-only page,
+set `skip_wasm_without_islands(true)` to omit the hydration scripts.
 
 ```rust
-//! Quickstart example for `laravel-rust-leptos`.
-//!
-//! Boots an in-process Laravel application with [`laravel_leptos::LeptosServiceProvider`],
-//! renders a view-mode Leptos page with Laravel head metadata, and prints the rendered title.
+use laravel::http::Request;
+use laravel_leptos::LeptosResponse;
+use leptos::prelude::*;
 
-#[cfg(feature = "ssr")]
-fn main() {
-    use laravel::Application;
-    use laravel::head::{self, Head};
-    use laravel::http::Request;
-    use laravel::testing::MakesHttpRequests;
-    use laravel_leptos::prelude::*;
-    use leptos::prelude::*;
-
-    fn shell(content: AnyView) -> impl IntoView {
-        view! {
-            <!DOCTYPE html>
-            <html lang="en">
-                <head>
-                    <meta charset="utf-8" />
-                    <CsrfMeta />
-                    <LaravelHead />
-                    <LeptosStylesheet />
-                    <LeptosScripts />
-                </head>
-                <body>{content}</body>
-            </html>
-        }
-    }
-
-    let app = Application::configure()
-        .for_testing(env!("CARGO_MANIFEST_DIR"))
-        .with_providers(|providers| {
-            providers.add(LeptosServiceProvider::new().shell(shell));
-        })
-        .with_routing(|routing, _| {
-            routing.web(|route| {
-                route.get("/", |request: Request| async move {
-                    head::merge(Head::new().exact_title("Welcome to Laravel + Leptos"));
-                    laravel_leptos::render(&request, || {
-                        view! { <h1>"Hello from Leptos on Laravel for Rust"</h1> }
-                    })
-                });
-            });
-        })
-        .create();
-
-    laravel::testing::__run(async move {
-        let response = app.get("/").await;
-        response
-            .assert_ok()
-            .assert_leptos()
-            .title("Welcome to Laravel + Leptos")
-            .see_text("Hello from Leptos on Laravel for Rust");
-    });
+async fn catalog(request: Request) -> LeptosResponse {
+    laravel::head::merge(laravel::head::Head::new().exact_title("Catalog"));
+    laravel_leptos::render(&request, || {
+        view! { <h1>"Catalog"</h1> <p>"Two items available."</p> }
+    })
 }
-
-#[cfg(not(feature = "ssr"))]
-fn main() {}
 ```
 
-The same program is [`crates/laravel-rust-leptos/examples/quickstart.rs`](https://github.com/bowerbird-si/laravel-rust-leptos/blob/main/crates/laravel-rust-leptos/examples/quickstart.rs);
-CI builds and runs it.
+Mount this handler with `route.get("/catalog", catalog)` inside your Laravel `web` routes.
+The [cookbook example](crates/laravel-rust-leptos/examples/cookbook.rs) runs the route and verifies
+the title and rendered text in CI.
 
 ## Installation and configuration
 
-See the [guide](https://github.com/bowerbird-si/laravel-rust-leptos/blob/main/docs/index.md).
+See [Getting started](docs/getting-started.md) for the application setup and separate server and WASM features.
 
 ## Compatibility
 
@@ -122,7 +72,7 @@ sure, open an issue first.
 
 ## Credits
 
-Built for Laravel for Rust.
+Built on [Leptos](https://leptos.dev) for [Laravel for Rust](https://github.com/laravel/rust-framework).
 
 ## Status and licence
 

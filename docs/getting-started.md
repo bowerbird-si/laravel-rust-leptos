@@ -1,118 +1,75 @@
 # Getting started
 
-## Installation
+Install the adapter, register its Laravel service provider, and render a Leptos page without starting a separate frontend server.
 
-Add `laravel-rust-leptos` to `Cargo.toml` alongside `leptos`. Enable the `ssr` feature on your
-server target and disable default features on your WebAssembly (`hydrate`) target so server
-dependencies never enter WASM:
+## Install
+
+For a server-only application, start with `cargo add laravel-rust-leptos@0.1` and add Leptos
+with its `ssr` feature. For an application built with both SSR and WASM, use separate features
+so the browser never pulls in the Laravel server dependencies:
 
 ```toml
 [dependencies]
-laravel-rust-leptos = { version = "0.1", default-features = false }
-leptos = { version = "0.8", features = ["islands"] }
+laravel-rust = { version = "0.2", default-features = false, optional = true }
+laravel-rust-leptos = { version = "0.1", default-features = false, features = ["islands"] }
+leptos = { version = "0.8", default-features = false, features = ["islands"] }
+serde = { version = "1", features = ["derive"] }
+wasm-bindgen = "0.2"
 
 [features]
-ssr = [
-    "dep:laravel-rust",
-    "laravel-rust-leptos/ssr",
-    "leptos/ssr",
-]
-hydrate = [
-    "leptos/hydrate",
-]
+ssr = ["dep:laravel-rust", "laravel-rust-leptos/ssr", "leptos/ssr"]
+hydrate = ["leptos/hydrate"]
 ```
 
-## Register the service provider
+The Cargo package name is `laravel-rust-leptos`. Import it as `laravel_leptos`.
 
-Register `LeptosServiceProvider` in `src/app.rs` with your HTML document shell and any request
-extensions you want available in Leptos context:
+## Render a page
 
-```rust,ignore
+This in-process example registers the provider and proves the page renders through the Laravel
+router. It needs no database, TCP listener or WASM bundle.
+
+```rust
 use laravel::Application;
-use laravel_leptos::LeptosServiceProvider;
-
-Application::configure().with_providers(|providers| {
-    providers.add(
-        LeptosServiceProvider::new()
-            .shell(crate::ui::shell)
-            .output_name("app")
-            .provide_extension::<CurrentSite>(),
-    );
-});
-```
-
-## View mode
-
-Keep routing, middleware, and queries in Laravel, and return `laravel_leptos::render(...)` from
-your handler:
-
-```rust,ignore
 use laravel::head::{self, Head};
 use laravel::http::Request;
-use laravel_leptos::LeptosResponse;
+use laravel::testing::MakesHttpRequests;
+use laravel_leptos::prelude::*;
 use leptos::prelude::*;
 
-pub async fn show(request: Request) -> laravel::Result<LeptosResponse> {
-    head::merge(Head::new().title("Catalog Item"));
-    Ok(laravel_leptos::render(&request, || view! { <h1>"Catalog Item"</h1> }))
+fn main() {
+    let app = Application::configure()
+        .for_testing(env!("CARGO_MANIFEST_DIR"))
+        .with_providers(|providers| {
+            providers.add(LeptosServiceProvider::new().skip_wasm_without_islands(true));
+        })
+        .with_routing(|routing, _| {
+            routing.web(|route| {
+                route.get("/", |request: Request| async move {
+                    head::merge(Head::new().exact_title("Welcome to Laravel + Leptos"));
+                    render(&request, || {
+                        view! { <h1>"Hello from Leptos on Laravel for Rust"</h1> }
+                    })
+                });
+            });
+        })
+        .create();
+
+    laravel::testing::__run(async move {
+        app.get("/")
+            .await
+            .assert_ok()
+            .assert_leptos()
+            .title("Welcome to Laravel + Leptos")
+            .see_text("Hello from Leptos on Laravel for Rust");
+    });
 }
 ```
 
-## Server functions
+For your real application, register the same provider and route on its application builder.
+Do not use the test harness to serve production traffic. The repository's
+[quickstart example](../crates/laravel-rust-leptos/examples/quickstart.rs) runs these route and output assertions in CI.
 
-Annotate async functions with `#[server(prefix = "/_leptos")]`. The service provider mounts every
-server function as a Laravel `web` route so sessions, CSRF protection, trusted hosts, and custom
-per-function middleware apply automatically. Inside a server function, call
-`laravel_leptos::request()?` to inspect headers, client IP, or the live Laravel `Session`.
+## Next
 
-On `wasm32`, specify `client = laravel_leptos::client::CsrfClient` to automatically attach the
-`X-CSRF-TOKEN` header from `<meta name="csrf-token">`.
-
-## Router mode
-
-To mount a `leptos_router` application on Laravel's router:
-
-```rust,ignore
-use laravel_leptos::LeptosRouterExt;
-
-routing.web(|route| {
-    route.leptos("/app", crate::ui::App).expect("valid Leptos routes");
-});
-```
-
-## `cargo-leptos` layout
-
-`cargo-leptos` clears its configured `site-root` on every build. If your Laravel application stores
-tracked static files under `public/` (images, icons, downloads), point `[package.metadata.leptos]`
-at `target/site` rather than `public`, and copy only the built bundle files into `public/pkg`:
-
-```toml
-[package.metadata.leptos]
-output-name = "app"
-site-root = "target/site"
-site-pkg-dir = "pkg"
-bin-features = ["ssr"]
-bin-default-features = false
-lib-features = ["hydrate"]
-lib-default-features = false
-hash-files = false
-```
-
-`LeptosServiceProvider` computes SHA-256 `?v=<hash>` query strings directly from `public/pkg`
-(or from `laravel::embed!` assets), so `hash-files = false` avoids `hash.txt` writes in read-only
-production containers.
-
-## Testing
-
-Import `laravel_leptos::LeptosTestResponseExt` and call `.assert_leptos()` on any Laravel
-`TestResponse`:
-
-```rust,ignore
-app.get("/items/1")
-    .await
-    .assert_ok()
-    .assert_leptos()
-    .title("Catalog Item")
-    .see_text("Catalog Item")
-    .has_island("RatingStars");
-```
+- [Cookbook](cookbook.md) for a hydrated island, a fragment and a server function.
+- [Configuration](configuration.md) for the asset directory and Router mode.

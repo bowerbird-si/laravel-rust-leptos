@@ -6,6 +6,11 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-08
+
 ### Added
 
-- The package scaffold.
+- Server-rendered Leptos views and fragments on Laravel routes, including async rendering.
+- Leptos islands, browser hydration and content-versioned JS, WASM and CSS from disk or an embedded bundle.
+- Exact server-function routes with Laravel web middleware, an opt-in multipart path, CSRF helpers and validation errors.
+- Leptos Router mode, Laravel and Leptos head metadata, and the `assert_leptos` HTTP test helper.

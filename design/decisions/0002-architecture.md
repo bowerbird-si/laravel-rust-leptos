@@ -26,10 +26,10 @@ hydration, isomorphic server functions, and client/server routing.
    `LeptosAssets` hashes the served JS/WASM/CSS bytes directly with SHA-256 and serves immutable
    cache headers whenever `?v=<hash>` matches.
 4. **Raw Axum request entry for server functions.** The server-function dispatcher accepts
-   `axum::extract::Request`, wraps it via `laravel::http::Request::from_http` to snapshot headers,
+   `axum::extract::Request`, builds a Laravel request from a copy of the HTTP parts to snapshot headers,
    trusted IP, cookies, session, and `.provide(...)` extensions without reading the body, and then
-   hands the untouched `http::Request<Body>` to `server_fn::axum`. This preserves compatibility
-   with URL-encoded, JSON, CBOR, multipart, and streaming server functions.
+   passes the original route-limited body to `server_fn::axum`. Multipart routes
+   require explicit registration with `.multipart_server_fn::<T>()`.
 5. **View mode and Router mode in one package.** View mode uses synchronous SSR (`render`) with
    optional async (`render_async`) and optional `skip_wasm_without_islands`. Router mode mounts
    every route discovered via `leptos_router::RouteList::generate` onto Laravel's `Router`.

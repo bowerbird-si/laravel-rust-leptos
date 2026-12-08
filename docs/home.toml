@@ -1,0 +1,53 @@
+tagline = "Leptos SSR and interactive islands inside Laravel for Rust."
+lead = "Render Leptos views from Laravel handlers, or mount a Leptos router as Laravel routes. Keep Laravel middleware and sessions while serving a versioned WASM bundle and testing the rendered HTML in process."
+install = "cargo add laravel-rust-leptos@0.1"
+
+[[feature]]
+title = "Keep Laravel in charge of routes"
+text = "Return a Leptos response from an ordinary Laravel handler, or mount an existing Leptos routing tree as Laravel routes."
+
+[[feature]]
+title = "Hydrate only the interactive parts"
+text = "Render an entire page on the server and attach browser behavior to components marked with `#[island]`."
+
+[[feature]]
+title = "Use Laravel middleware with server functions"
+text = "Register exact Leptos server-function paths and methods in the Laravel web group, with optional per-function middleware."
+
+[[feature]]
+title = "Render head tags and serve bundles"
+text = "Combine Laravel head metadata with Leptos meta components and generate content-versioned URLs for JS, WASM and CSS."
+
+[[feature]]
+title = "Assert on the rendered page"
+text = "Read the title, visible text, hydration tags and island props from a Laravel test response."
+
+[[example]]
+title = "Render a Laravel-owned page"
+text = "Return a Leptos view from a handler registered on the Laravel router."
+lang = "rust"
+code = """
+use laravel::http::Request;
+use laravel_leptos::LeptosResponse;
+use leptos::prelude::*;
+
+async fn catalog(request: Request) -> LeptosResponse {
+    laravel::head::merge(laravel::head::Head::new().exact_title("Catalog"));
+    laravel_leptos::render(&request, || {
+        view! { <h1>"Catalog"</h1> <p>"Two items available."</p> }
+    })
+}
+"""
+
+[[example]]
+title = "Check a rendered response"
+text = "Run assertions on server-rendered output without starting a browser."
+lang = "rust"
+code = """
+use laravel_leptos::LeptosTestResponseExt;
+
+let response = app.get("/catalog").await;
+response.assert_ok().assert_leptos()
+    .title("Catalog")
+    .see_text("Two items available.");
+"""

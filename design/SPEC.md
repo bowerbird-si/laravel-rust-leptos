@@ -16,14 +16,15 @@ metadata, and testing harness.
    `#[island]` components on the client.
 2. **Router mode** — `route.leptos("/prefix", App)` discovers routes from a `leptos_router` app
    via `RouteList::generate` and mounts each route directly on Laravel's `Router` so Laravel
-   middleware groups, session, CSRF, and `route:list` apply to every Leptos route.
+   middleware and `route:list` apply to every Leptos route. Mount inside `routing.web` for
+   sessions and CSRF.
 
 ## Capabilities
 
 - **Service provider (`LeptosServiceProvider`)**: registers configuration (`LeptosConfig`),
-  runtime context propagation (`.provide`, `.provide_some`, `.provide_extension`, `.provide_with`),
+  runtime context propagation (`.provide`, `.provide_some`, `.provide_extension`),
   HTML document shell (`.shell`), static/embedded `cargo-leptos` asset serving with content-hash
-  cache busting, and server-function routes under Laravel's `web` middleware group.
+  cache busting, and exact server-function routes under Laravel's `web` middleware group.
 - **Request access (`laravel_leptos::request()`)**: provides a cloneable `LaravelRequest` snapshot
   (method, URI, host, origin, trusted client IP, headers, cookies, live `Session` handle, and CSRF
   token) inside both SSR views and `#[server]` functions.
