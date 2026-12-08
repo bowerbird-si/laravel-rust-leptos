@@ -2,8 +2,8 @@
 # `kit upgrade` updates [kit]; the rest is yours. Reference: the kit's README.
 
 [kit]
-version = "0.3.8"
-commit = "2db68313b812d75de3931337e05a6d81c6f70fd7"
+version = "0.3.12"
+commit = "073c2a5c26ee334b40b144cbcaefe30eb9666d86"
 
 [package]
 name = "laravel-rust-leptos"
