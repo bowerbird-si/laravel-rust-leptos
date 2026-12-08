@@ -3,9 +3,10 @@
 
 #![cfg(feature = "ssr")]
 
+use http::{HeaderName, HeaderValue};
 use laravel::foundation::ApplicationBuilder;
 use laravel::head::{self, Head};
-use laravel::http::{Next, Request, Response, StatusCode, middleware};
+use laravel::http::{IntoResponse, Next, Request, Response, StatusCode, middleware};
 use laravel::testing::prelude::*;
 use laravel_leptos::prelude::*;
 use leptos::prelude::*;
@@ -59,11 +60,28 @@ async fn submit_rating(item_id: i64, score: u8) -> Result<RatingResult, ServerFn
         session.put("last_rated_item", item_id);
     }
 
+    append_recipe_headers();
     Ok(RatingResult {
         score,
         ip: req.ip().to_string(),
         tenant,
     })
+}
+
+fn append_recipe_headers() {
+    if let Some(options) = laravel_leptos::response_options() {
+        let header = HeaderName::from_static("x-recipe");
+        options.append_header(header.clone(), HeaderValue::from_static("one"));
+        options.append_header(header, HeaderValue::from_static("two"));
+    }
+}
+
+fn formatted_title() -> impl IntoView {
+    let count = RwSignal::new(4);
+    view! {
+        <Title formatter=|title| format!("{title} & notes") text=move || format!("Scores < {}", count.get()) />
+        <p>"Scores"</p>
+    }
 }
 
 #[cfg(feature = "islands")]
@@ -173,6 +191,26 @@ fn configure_base(asset_dir: Option<String>, skip_without_islands: bool) -> Appl
                     })
                 });
 
+                route.get("/titles/sync", |request: Request| async move {
+                    laravel_leptos::render(&request, || {
+                        append_recipe_headers();
+                        formatted_title()
+                    })
+                });
+                route.get("/titles/async", |request: Request| async move {
+                    match laravel_leptos::render_async(&request, formatted_title).await {
+                        Ok(response) => response.into_response(),
+                        Err(error) => Response::new((StatusCode::INTERNAL_SERVER_ERROR, error.to_string())),
+                    }
+                });
+                route.get("/titles/fragment", |request: Request| async move {
+                    match laravel_leptos::render_fragment_async(&request, || view! { <p>"Preview"</p> }).await
+                    {
+                        Ok(response) => response.into_response(),
+                        Err(error) => Response::new((StatusCode::INTERNAL_SERVER_ERROR, error.to_string())),
+                    }
+                });
+
                 #[cfg(feature = "islands")]
                 route.get("/island", |request: Request| async move {
                     head::merge(Head::new().exact_title("Interactive Page"));
@@ -227,6 +265,31 @@ async fn leptos_meta_overrides_title_without_duplicating_tag(app: Application) {
         .see_html(r#"<meta name="robots" content="noindex, follow""#)
         .see_text("Meta body");
     assert_eq!(page.html().matches("<title").count(), 1);
+}
+
+#[laravel::test(app = create_app)]
+async fn rendered_titles_use_text_encoding_and_keep_repeated_headers(app: Application) {
+    for uri in ["/titles/sync", "/titles/async"] {
+        let response = app.get(uri).await;
+        response
+            .assert_ok()
+            .assert_leptos()
+            .see_html("<title>Scores &lt; 4 &amp; notes</title>")
+            .title("Scores < 4 & notes");
+        if uri.ends_with("/sync") {
+            assert_eq!(
+                response.headers().get_all("x-recipe").iter().collect::<Vec<_>>(),
+                ["one", "two"]
+            );
+        }
+    }
+
+    app.get("/titles/fragment")
+        .await
+        .assert_ok()
+        .assert_leptos()
+        .see_text("Preview")
+        .dont_see_html("<html");
 }
 
 #[cfg(feature = "islands")]
@@ -286,6 +349,10 @@ async fn server_functions_run_inside_laravel_web_middleware_with_csrf_and_sessio
         .form([("item_id", "7"), ("score", "5")])
         .await;
     ok.assert_ok().assert_header("x-server-fn-mw", "applied");
+    assert_eq!(
+        ok.headers().get_all("x-recipe").iter().collect::<Vec<_>>(),
+        ["one", "two"]
+    );
     let body: RatingResult = serde_json::from_str(&ok.text()).expect("server fn JSON response");
     assert_eq!(
         body,
@@ -314,6 +381,21 @@ async fn server_functions_run_inside_laravel_web_middleware_with_csrf_and_sessio
     invalid.assert_status(StatusCode::INTERNAL_SERVER_ERROR);
     assert!(invalid.text().contains("laravel_validation:"));
     assert!(invalid.text().contains("between 1 and 5"));
+}
+
+#[laravel::test(app = create_app)]
+async fn html_forms_return_to_a_local_page_after_success(app: Application) {
+    let initial = app.get("/view").await;
+    let csrf = initial.assert_ok().assert_leptos().csrf_token();
+    app.post(SubmitRating::PATH)
+        .header("Accept", "text/html")
+        .header("Referer", "/view?tab=ratings")
+        .header("X-CSRF-TOKEN", &csrf)
+        .with_cookies_from(&initial)
+        .form([("item_id", "7"), ("score", "5")])
+        .await
+        .assert_status(StatusCode::SEE_OTHER)
+        .assert_header("location", "/view?tab=ratings");
 }
 
 #[laravel::test]

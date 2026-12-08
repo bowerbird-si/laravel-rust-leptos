@@ -21,6 +21,9 @@ name = "laravel_leptos"
 default = ["ssr"]
 ssr = [
     "dep:any_spawner",
+    "dep:cap-std",
+    "dep:multer",
+    "dep:url",
     "dep:axum",
     "dep:http",
     "dep:hydration_context",
@@ -46,6 +49,9 @@ islands = ["leptos/islands"]
 any_spawner = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 bytes = { workspace = true }
+url = { workspace = true, optional = true }
+multer = { workspace = true, optional = true }
+cap-std = { workspace = true, optional = true }
 futures = { workspace = true }
 http = { workspace = true, optional = true }
 hydration_context = { workspace = true, optional = true }

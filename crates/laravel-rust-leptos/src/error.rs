@@ -20,6 +20,9 @@ pub enum Error {
     /// Attempted to render or configure Leptos with invalid package configuration.
     #[error("invalid Leptos configuration: {0}")]
     InvalidConfig(String),
+    /// A URL could not be parsed for server-side routing.
+    #[error("invalid request URL")]
+    InvalidRequestUrl,
     /// Rendering Laravel's `<head>` metadata failed.
     #[error("failed to render Laravel head metadata: {0}")]
     HeadRender(String),

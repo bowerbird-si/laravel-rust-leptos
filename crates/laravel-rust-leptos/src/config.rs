@@ -25,9 +25,6 @@ pub struct LeptosConfig {
     /// Hydrate using Leptos islands mode (`true` by default).
     #[env("LEPTOS_ISLANDS", default = true)]
     pub islands: bool,
-    /// Enable the Leptos islands router for partial navigation (`false` by default).
-    #[env("LEPTOS_ISLANDS_ROUTER", default = false)]
-    pub islands_router: bool,
     /// Skip emitting hydration script tags on pages whose rendered HTML contains no
     /// `<leptos-island>` elements (`false` by default).
     #[env("LEPTOS_SKIP_WASM_WITHOUT_ISLANDS", default = false)]

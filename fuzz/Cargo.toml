@@ -1,0 +1,23 @@
+[package]
+name = "laravel-rust-leptos-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+http = "1"
+libfuzzer-sys = "0.4"
+multer = "3"
+url = "2"
+
+[[bin]]
+name = "boundaries"
+path = "fuzz_targets/boundaries.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

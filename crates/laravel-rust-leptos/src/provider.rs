@@ -14,7 +14,7 @@ use laravel::container::{Container, Registrar};
 use laravel::embed::Embedded;
 use laravel::foundation::ServiceProvider;
 use laravel::http::{IntoMiddleware, Middleware, Next, Request, Response};
-use laravel::routing::{Params, Route};
+use laravel::routing::Route;
 use leptos::prelude::{AnyView, IntoAny, IntoView};
 use server_fn::{Protocol, ServerFn};
 
@@ -28,9 +28,8 @@ use crate::shell::default_shell;
 type RouteCustomizer = Arc<dyn Fn(&mut Route) + Send + Sync>;
 
 struct ServerFnSpec {
-    path: &'static str,
-    method: Method,
     customizers: Vec<RouteCustomizer>,
+    multipart: bool,
 }
 
 /// Laravel service provider that wires Leptos into an application.
@@ -53,13 +52,11 @@ pub struct LeptosServiceProvider {
     site_pkg_dir: Option<String>,
     server_fn_prefix: Option<String>,
     islands: Option<bool>,
-    islands_router: Option<bool>,
     skip_wasm_without_islands: Option<bool>,
     embedded_assets: Option<Embedded>,
     mount_assets: bool,
     auto_discover_server_fns: bool,
     server_fns: BTreeMap<(&'static str, Method), ServerFnSpec>,
-    fallback_server_fn_route: bool,
 }
 
 impl fmt::Debug for LeptosServiceProvider {
@@ -95,13 +92,11 @@ impl LeptosServiceProvider {
             site_pkg_dir: None,
             server_fn_prefix: None,
             islands: None,
-            islands_router: None,
             skip_wasm_without_islands: None,
             embedded_assets: None,
             mount_assets: true,
             auto_discover_server_fns: true,
             server_fns: BTreeMap::new(),
-            fallback_server_fn_route: false,
         }
     }
 
@@ -188,13 +183,6 @@ impl LeptosServiceProvider {
         self
     }
 
-    /// Enables or disables the Leptos islands router (default `false`).
-    #[must_use]
-    pub const fn islands_router(mut self, enabled: bool) -> Self {
-        self.islands_router = Some(enabled);
-        self
-    }
-
     /// When `true` in islands mode, pages whose rendered HTML contains no `<leptos-island>` tags
     /// omit the JS/WASM hydration scripts entirely.
     #[must_use]
@@ -218,14 +206,6 @@ impl LeptosServiceProvider {
         self
     }
 
-    /// Also mounts a wildcard fallback route at `{server_fn_prefix}/{*fn_name}` in addition to
-    /// exact server-function routes (default `false`).
-    #[must_use]
-    pub const fn with_wildcard_server_fn_route(mut self, enabled: bool) -> Self {
-        self.fallback_server_fn_route = enabled;
-        self
-    }
-
     /// Explicitly registers a `#[server]` function so it is mounted as a Laravel `web` route even
     /// when `auto_discover_server_fns` is disabled.
     #[must_use]
@@ -245,10 +225,33 @@ impl LeptosServiceProvider {
         self.server_fns
             .entry((T::PATH, T::Protocol::METHOD))
             .or_insert_with(|| ServerFnSpec {
-                path: T::PATH,
-                method: T::Protocol::METHOD,
                 customizers: Vec::new(),
+                multipart: false,
             });
+        self
+    }
+
+    /// Registers a server function whose protocol decodes multipart form data.
+    ///
+    /// The route accepts only multipart requests with a valid boundary. Configure
+    /// Laravel's upload limit, authentication, and authorization on the route as needed.
+    #[must_use]
+    pub fn multipart_server_fn<T>(mut self) -> Self
+    where
+        T: ServerFn<
+                Server: server_fn::server::Server<
+                    T::Error,
+                    T::InputStreamError,
+                    T::OutputStreamError,
+                    Request = http::Request<Body>,
+                    Response = http::Response<Body>,
+                >,
+            > + 'static,
+    {
+        self = self.server_fn::<T>();
+        if let Some(spec) = self.server_fns.get_mut(&(T::PATH, T::Protocol::METHOD)) {
+            spec.multipart = true;
+        }
         self
     }
 
@@ -273,9 +276,8 @@ impl LeptosServiceProvider {
             .server_fns
             .entry((T::PATH, T::Protocol::METHOD))
             .or_insert_with(|| ServerFnSpec {
-                path: T::PATH,
-                method: T::Protocol::METHOD,
                 customizers: Vec::new(),
+                multipart: false,
             });
         spec.customizers.push(Arc::new(move |route: &mut Route| {
             route.middleware(middleware.clone());
@@ -305,9 +307,8 @@ impl LeptosServiceProvider {
             .server_fns
             .entry((T::PATH, T::Protocol::METHOD))
             .or_insert_with(|| ServerFnSpec {
-                path: T::PATH,
-                method: T::Protocol::METHOD,
                 customizers: Vec::new(),
+                multipart: false,
             });
         spec.customizers.push(Arc::new(|route: &mut Route| {
             route.without_middleware::<M>();
@@ -331,9 +332,6 @@ impl LeptosServiceProvider {
         }
         if let Some(islands) = self.islands {
             effective.islands = islands;
-        }
-        if let Some(islands_router) = self.islands_router {
-            effective.islands_router = islands_router;
         }
         if let Some(skip) = self.skip_wasm_without_islands {
             effective.skip_wasm_without_islands = skip;
@@ -401,61 +399,45 @@ impl ServiceProvider for LeptosServiceProvider {
         });
 
         if self.mount_assets {
-            let pattern = format!("{}/{{*path}}", effective.pkg_url_prefix());
+            let prefix = format!("{}/", effective.pkg_url_prefix());
+            let pattern = format!("{prefix}{{*path}}");
             let assets_for_route = assets;
             app.routing().routes(move |route| {
-                route.get(&pattern, move |Params(path): Params<String>, request: Request| {
+                route.get(&pattern, move |request: Request| {
                     let assets = assets_for_route.clone();
-                    async move { assets.serve(&request, &path) }
+                    let prefix = prefix.clone();
+                    async move {
+                        let Some(path) = request.uri().path().strip_prefix(&prefix) else {
+                            return Response::new(http::StatusCode::NOT_FOUND);
+                        };
+                        assets.serve(&request, path)
+                    }
                 });
             });
         }
 
-        let mut routes_to_mount: Vec<(String, Method, Vec<RouteCustomizer>)> = Vec::new();
-        let mut seen = std::collections::BTreeSet::new();
-
-        for spec in self.server_fns.values() {
-            if seen.insert((spec.path.to_owned(), spec.method.clone())) {
-                routes_to_mount.push((
-                    spec.path.to_owned(),
-                    spec.method.clone(),
-                    spec.customizers.clone(),
-                ));
-            }
-        }
+        let mut routes_to_mount: BTreeMap<_, _> = self
+            .server_fns
+            .iter()
+            .map(|(key, spec)| (key.clone(), (spec.multipart, spec.customizers.clone())))
+            .collect();
 
         if self.auto_discover_server_fns {
             for (path, method) in server_fns::discovered_paths() {
-                if seen.insert((path.to_owned(), method.clone())) {
-                    routes_to_mount.push((path.to_owned(), method, Vec::new()));
-                }
+                routes_to_mount.entry((path, method)).or_default();
             }
         }
 
-        let fallback_prefix = self
-            .fallback_server_fn_route
-            .then(|| format!("/{}/{{*fn_name}}", effective.server_fn_prefix.trim_matches('/')));
-
-        if !routes_to_mount.is_empty() || fallback_prefix.is_some() {
+        if !routes_to_mount.is_empty() {
             app.routing().web(move |route| {
-                for (path, method, customizers) in routes_to_mount {
-                    let registered = route.on(&[method], &path, server_fns::dispatch);
+                for ((path, method), (multipart, customizers)) in routes_to_mount {
+                    let expected_method = method.clone();
+                    let registered = route.on(&[method], path, move |raw: axum::extract::Request| {
+                        server_fns::dispatch(raw, path, expected_method.clone(), multipart)
+                    });
                     for customizer in customizers {
                         customizer(registered);
                     }
-                }
-                if let Some(wildcard) = fallback_prefix {
-                    route.on(
-                        &[
-                            Method::GET,
-                            Method::POST,
-                            Method::PUT,
-                            Method::PATCH,
-                            Method::DELETE,
-                        ],
-                        &wildcard,
-                        server_fns::dispatch,
-                    );
                 }
             });
         }

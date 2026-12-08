@@ -2188,6 +2188,7 @@ dependencies = [
  "any_spawner",
  "axum",
  "bytes",
+ "cap-std",
  "futures",
  "http",
  "hydration_context",
@@ -2198,6 +2199,7 @@ dependencies = [
  "leptos_meta",
  "leptos_router",
  "mime_guess",
+ "multer 3.1.0",
  "percent-encoding",
  "serde",
  "serde_json",
@@ -2206,6 +2208,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "url",
  "wasm-bindgen",
  "web-sys",
 ]

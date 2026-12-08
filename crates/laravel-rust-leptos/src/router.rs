@@ -61,12 +61,27 @@ impl LeptosRouterExt for Router {
         let mut registered = BTreeSet::new();
         if let Some(list) = generated {
             for listing in list.into_inner() {
+                let methods: Vec<_> = listing
+                    .methods()
+                    .map(|method| match method {
+                        leptos_router::Method::Get => http::Method::GET,
+                        leptos_router::Method::Post => http::Method::POST,
+                        leptos_router::Method::Put => http::Method::PUT,
+                        leptos_router::Method::Delete => http::Method::DELETE,
+                        leptos_router::Method::Patch => http::Method::PATCH,
+                    })
+                    .collect();
                 for expanded in listing.path().to_vec().expand_optionals() {
                     let laravel_path = join_prefix(prefix, &segments_to_laravel_path(&expanded)?);
-                    if registered.insert(laravel_path.clone()) {
+                    let methods: Vec<_> = methods
+                        .iter()
+                        .filter(|method| registered.insert((laravel_path.clone(), (*method).clone())))
+                        .cloned()
+                        .collect();
+                    if !methods.is_empty() {
                         let app_clone = Arc::clone(&app_arc);
                         let mount_prefix = normalized_prefix.clone();
-                        self.get(&laravel_path, move |request: Request| {
+                        self.on(&methods, &laravel_path, move |request: Request| {
                             let app_clone = Arc::clone(&app_clone);
                             let mount_prefix = mount_prefix.clone();
                             async move {
@@ -74,9 +89,13 @@ impl LeptosRouterExt for Router {
                                     request.uri().path_and_query().map_or("/", |pq| pq.as_str()),
                                     &mount_prefix,
                                 );
-                                match render_async_with_url(&request, url_override, move || app_clone()).await
+                                match render_async_with_url(&request, url_override, true, move || app_clone())
+                                    .await
                                 {
                                     Ok(rendered) => laravel::http::IntoResponse::into_response(rendered),
+                                    Err(Error::InvalidRequestUrl) => {
+                                        Response::new(http::StatusCode::BAD_REQUEST)
+                                    }
                                     Err(error) => {
                                         tracing::error!(%error, "Leptos router render failed");
                                         Response::new(http::StatusCode::INTERNAL_SERVER_ERROR)

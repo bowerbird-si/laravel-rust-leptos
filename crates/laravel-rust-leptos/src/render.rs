@@ -15,18 +15,14 @@ use leptos_router::location::RequestUrl;
 
 use crate::components::CsrfToken;
 use crate::error::Error;
+use crate::meta::inject_safe_metadata;
 use crate::request::LaravelRequest;
 use crate::runtime::{ContextBundle, LeptosRuntime, ResponseOptions};
 use crate::shell::{ShellContext, clean_script_markers, strip_hydration_scripts};
 
 type ViewFactory = Box<dyn FnOnce() -> AnyView + Send>;
 
-enum RenderBody {
-    Deferred(ViewFactory),
-    Rendered { html: String, options: ResponseOptions },
-}
-
-/// An HTTP response produced by [`render`], [`render_async`], or [`render_fragment`].
+/// An HTTP response produced by [`render`] or [`render_fragment`].
 ///
 /// Implements [`laravel::http::IntoResponse`] so Laravel handlers can return it directly, and
 /// supports chaining status codes and custom headers before returning.
@@ -35,7 +31,7 @@ pub struct LeptosResponse {
     runtime: LeptosRuntime,
     request: LaravelRequest,
     contexts: Option<ContextBundle>,
-    body: RenderBody,
+    view_fn: ViewFactory,
     use_shell: bool,
     status: Option<StatusCode>,
     headers: HeaderMap,
@@ -84,27 +80,28 @@ impl LeptosResponse {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::HeadRender`] if `laravel::head::render()` fails in debug mode.
+    /// Returns [`Error::InvalidRequestUrl`] for an invalid URL or [`Error::HeadRender`]
+    /// if `laravel::head::render()` fails.
     pub async fn render_html(self) -> Result<String, Error> {
         let Self {
             runtime,
             request,
             contexts,
-            body,
+            view_fn,
             use_shell,
             laravel_head,
             ..
         } = self;
 
-        match body {
-            RenderBody::Rendered { html, .. } => Ok(html),
-            RenderBody::Deferred(view_fn) => {
-                let head_html = resolve_laravel_head(laravel_head)?;
-                let (raw_html, meta_rx, _) =
-                    render_sync_inner(&runtime, &request, contexts, view_fn, use_shell, head_html);
-                Ok(finalize_rendered_html_async(raw_html, meta_rx, use_shell, &runtime).await)
-            }
-        }
+        let head_html = if use_shell {
+            resolve_laravel_head(laravel_head)?
+        } else {
+            String::new()
+        };
+        let url = checked_url(&request, None)?;
+        let (raw_html, meta_rx, _, owner) =
+            render_sync_inner(&runtime, &request, url, contexts, view_fn, use_shell, head_html);
+        Ok(finalize_rendered_html_async(raw_html, meta_rx, use_shell, &runtime, owner).await)
     }
 }
 
@@ -114,33 +111,75 @@ impl IntoResponse for LeptosResponse {
             runtime,
             request,
             contexts,
-            body,
+            view_fn,
             use_shell,
             status,
             headers,
             laravel_head,
         } = self;
 
-        match body {
-            RenderBody::Rendered { html, options } => {
-                build_http_response(Body::from(html), options, status, headers)
+        let Ok(url) = checked_url(&request, None) else {
+            return Response::new(StatusCode::BAD_REQUEST);
+        };
+        let head = if use_shell {
+            resolve_laravel_head(laravel_head)
+        } else {
+            Ok(String::new())
+        };
+        match head {
+            Ok(head_html) => {
+                let (raw_html, meta_rx, options, owner) =
+                    render_sync_inner(&runtime, &request, url, contexts, view_fn, use_shell, head_html);
+                let stream = futures::stream::once(async move {
+                    let html =
+                        finalize_rendered_html_async(raw_html, meta_rx, use_shell, &runtime, owner).await;
+                    Ok::<_, Infallible>(html)
+                });
+                build_http_response(Body::from_stream(stream), options, status, headers)
             }
-            RenderBody::Deferred(view_fn) => match resolve_laravel_head(laravel_head) {
-                Ok(head_html) => {
-                    let (raw_html, meta_rx, options) =
-                        render_sync_inner(&runtime, &request, contexts, view_fn, use_shell, head_html);
-                    let stream = futures::stream::once(async move {
-                        let html = finalize_rendered_html_async(raw_html, meta_rx, use_shell, &runtime).await;
-                        Ok::<_, Infallible>(html)
-                    });
-                    build_http_response(Body::from_stream(stream), options, status, headers)
-                }
-                Err(error) => {
-                    tracing::error!(%error, "failed to render Leptos response");
-                    Response::new(StatusCode::INTERNAL_SERVER_ERROR)
-                }
-            },
+            Err(error) => {
+                tracing::error!(%error, "failed to render Leptos response");
+                Response::new(StatusCode::INTERNAL_SERVER_ERROR)
+            }
         }
+    }
+}
+
+/// A completed asynchronous Leptos page or fragment.
+#[derive(Debug)]
+#[must_use]
+pub struct RenderedLeptosResponse {
+    html: String,
+    options: ResponseOptions,
+    status: Option<StatusCode>,
+    headers: HeaderMap,
+}
+
+impl RenderedLeptosResponse {
+    /// Overrides the status before returning this response from a Laravel handler.
+    pub fn with_status(mut self, status: StatusCode) -> Self {
+        self.status = Some(status);
+        self
+    }
+
+    /// Adds or replaces a header. Invalid names or values are ignored.
+    pub fn with_header(mut self, name: impl TryInto<HeaderName>, value: impl TryInto<HeaderValue>) -> Self {
+        if let (Ok(name), Ok(value)) = (name.try_into(), value.try_into()) {
+            self.headers.insert(name, value);
+        }
+        self
+    }
+
+    /// Returns the completed HTML without building an HTTP response.
+    #[must_use]
+    pub fn into_html(self) -> String {
+        self.html
+    }
+}
+
+impl IntoResponse for RenderedLeptosResponse {
+    fn into_response(self) -> Response {
+        build_http_response(Body::from(self.html), self.options, self.status, self.headers)
     }
 }
 
@@ -163,7 +202,7 @@ where
         runtime,
         request: snapshot,
         contexts: Some(contexts),
-        body: RenderBody::Deferred(Box::new(move || view_fn().into_any())),
+        view_fn: Box::new(move || view_fn().into_any()),
         use_shell: true,
         status: None,
         headers: HeaderMap::new(),
@@ -181,24 +220,38 @@ where
 }
 
 /// Renders a Leptos view asynchronously, awaiting any `<Suspense>` / `Resource` nodes before
-/// returning the completed HTML [`LeptosResponse`].
+/// returning the completed HTML [`RenderedLeptosResponse`].
 ///
 /// # Errors
 ///
-/// Returns [`Error::HeadRender`] if `laravel::head::render()` fails in debug mode.
-pub async fn render_async<F, IV>(request: &Request, view_fn: F) -> Result<LeptosResponse, Error>
+/// Returns [`Error::InvalidRequestUrl`] for an invalid URL or [`Error::HeadRender`]
+/// if `laravel::head::render()` fails.
+pub async fn render_async<F, IV>(request: &Request, view_fn: F) -> Result<RenderedLeptosResponse, Error>
 where
     F: FnOnce() -> IV + Send + 'static,
     IV: IntoView + 'static,
 {
-    render_async_with_url(request, None, view_fn).await
+    render_async_with_url(request, None, true, view_fn).await
+}
+
+/// Renders an asynchronous view without a document shell or page metadata.
+pub async fn render_fragment_async<F, IV>(
+    request: &Request,
+    view_fn: F,
+) -> Result<RenderedLeptosResponse, Error>
+where
+    F: FnOnce() -> IV + Send + 'static,
+    IV: IntoView + 'static,
+{
+    render_async_with_url(request, None, false, view_fn).await
 }
 
 pub(crate) async fn render_async_with_url<F, IV>(
     request: &Request,
     request_url_override: Option<String>,
+    use_shell: bool,
     view_fn: F,
-) -> Result<LeptosResponse, Error>
+) -> Result<RenderedLeptosResponse, Error>
 where
     F: FnOnce() -> IV + Send + 'static,
     IV: IntoView + 'static,
@@ -206,29 +259,36 @@ where
     let runtime = LeptosRuntime::from_request(request);
     let contexts = runtime.extract_contexts(request);
     let snapshot = LaravelRequest::from_request(request);
-    let head_html = resolve_laravel_head(None)?;
+    let url = checked_url(&snapshot, request_url_override.as_deref())?;
+    let head_html = if use_shell {
+        resolve_laravel_head(None)?
+    } else {
+        String::new()
+    };
 
     let (html, options) = render_async_inner(
         &runtime,
         &snapshot,
-        request_url_override,
+        url,
         Some(contexts),
         Box::new(move || view_fn().into_any()),
-        true,
+        use_shell,
         head_html,
     )
     .await;
 
-    Ok(LeptosResponse {
-        runtime,
-        request: snapshot,
-        contexts: None,
-        body: RenderBody::Rendered { html, options },
-        use_shell: true,
+    Ok(RenderedLeptosResponse {
+        html,
+        options,
         status: None,
         headers: HeaderMap::new(),
-        laravel_head: None,
     })
+}
+
+fn checked_url(request: &LaravelRequest, override_url: Option<&str>) -> Result<RequestUrl, Error> {
+    let url = RequestUrl::new(override_url.unwrap_or_else(|| request.full_url()));
+    url.parse().map_err(|_| Error::InvalidRequestUrl)?;
+    Ok(url)
 }
 
 fn resolve_laravel_head(explicit: Option<Result<String, Error>>) -> Result<String, Error> {
@@ -246,26 +306,19 @@ fn resolve_laravel_head(explicit: Option<Result<String, Error>>) -> Result<Strin
 fn render_sync_inner(
     runtime: &LeptosRuntime,
     request: &LaravelRequest,
+    url: RequestUrl,
     contexts: Option<ContextBundle>,
     view_fn: ViewFactory,
     use_shell: bool,
     head_html: String,
-) -> (String, ServerMetaContextOutput, ResponseOptions) {
+) -> (String, ServerMetaContextOutput, ResponseOptions, Owner) {
     let shared_context = Arc::new(SsrSharedContext::new()) as Arc<dyn SharedContext + Send + Sync>;
     let owner = Owner::new_root(Some(Arc::clone(&shared_context)));
     let res_options = ResponseOptions::new();
     let (meta_tx, meta_rx) = ServerMetaContext::new();
 
     let raw_html = owner.with(|| {
-        provide_render_contexts(
-            runtime,
-            request,
-            None,
-            contexts,
-            &res_options,
-            &meta_tx,
-            head_html,
-        );
+        provide_render_contexts(runtime, request, url, contexts, &res_options, &meta_tx, head_html);
 
         let content = view_fn();
         let tree = if use_shell {
@@ -276,15 +329,13 @@ fn render_sync_inner(
         tree.to_html()
     });
 
-    owner.unset_with_forced_cleanup();
-
-    (raw_html, meta_rx, res_options)
+    (raw_html, meta_rx, res_options, owner)
 }
 
 async fn render_async_inner(
     runtime: &LeptosRuntime,
     request: &LaravelRequest,
-    request_url_override: Option<String>,
+    url: RequestUrl,
     contexts: Option<ContextBundle>,
     view_fn: ViewFactory,
     use_shell: bool,
@@ -297,15 +348,7 @@ async fn render_async_inner(
     let (meta_tx, meta_rx) = ServerMetaContext::new();
 
     let stream = owner.with(|| {
-        provide_render_contexts(
-            runtime,
-            request,
-            request_url_override.as_deref(),
-            contexts,
-            &res_options,
-            &meta_tx,
-            head_html,
-        );
+        provide_render_contexts(runtime, request, url, contexts, &res_options, &meta_tx, head_html);
 
         let content = view_fn();
         let tree = if use_shell {
@@ -316,20 +359,21 @@ async fn render_async_inner(
         tree.to_html_stream_in_order()
     });
 
-    let collected: String = stream.collect().await;
-    while let Some(pending) = shared_context.await_deferred() {
-        pending.await;
-    }
-
-    let injected = if use_shell && collected.contains("</head>") {
-        let stream = meta_rx
-            .inject_meta_context(futures::stream::iter(std::iter::once(collected)))
-            .await;
-        stream.collect::<String>().await
-    } else {
-        collected
-    };
-
+    let injected = owner
+        .with(|| {
+            ScopedFuture::new(async move {
+                let collected: String = stream.collect().await;
+                while let Some(pending) = shared_context.await_deferred() {
+                    pending.await;
+                }
+                if use_shell {
+                    inject_safe_metadata(collected, meta_rx).await
+                } else {
+                    collected
+                }
+            })
+        })
+        .await;
     owner.unset_with_forced_cleanup();
 
     let html = post_process_html(injected, runtime);
@@ -339,7 +383,7 @@ async fn render_async_inner(
 fn provide_render_contexts(
     runtime: &LeptosRuntime,
     request: &LaravelRequest,
-    request_url_override: Option<&str>,
+    url: RequestUrl,
     contexts: Option<ContextBundle>,
     res_options: &ResponseOptions,
     meta_tx: &ServerMetaContext,
@@ -350,8 +394,7 @@ fn provide_render_contexts(
     {
         sc.set_is_hydrating(false);
     }
-    let request_url = RequestUrl::new(request_url_override.unwrap_or_else(|| request.full_url()));
-    provide_context(request_url);
+    provide_context(url);
     provide_context(meta_tx.clone());
     leptos_meta::provide_meta_context();
     provide_context(res_options.clone());
@@ -365,7 +408,6 @@ fn provide_render_contexts(
         laravel_head,
         csrf_token: request.csrf_token().map(str::to_owned),
         islands: runtime.config().islands,
-        islands_router: runtime.config().islands_router,
     });
     if let Some(bundle) = contexts {
         bundle.provide_all();
@@ -377,16 +419,17 @@ async fn finalize_rendered_html_async(
     meta_rx: ServerMetaContextOutput,
     use_shell: bool,
     runtime: &LeptosRuntime,
+    owner: Owner,
 ) -> String {
-    let html = if use_shell && raw_html.contains("</head>") {
+    let html = if use_shell {
         let _ = any_spawner::Executor::init_tokio();
-        let stream = meta_rx
-            .inject_meta_context(futures::stream::iter(std::iter::once(raw_html)))
-            .await;
-        stream.collect::<String>().await
+        owner
+            .with(|| ScopedFuture::new(inject_safe_metadata(raw_html, meta_rx)))
+            .await
     } else {
         raw_html
     };
+    owner.unset_with_forced_cleanup();
     post_process_html(html, runtime)
 }
 
@@ -449,10 +492,8 @@ fn build_http_response(
         Err(_) => return Response::new(StatusCode::INTERNAL_SERVER_ERROR),
     };
 
-    for (name, value) in parts.headers {
-        if let Some(name) = name {
-            response.headers_mut().append(name, value);
-        }
+    for (name, value) in &parts.headers {
+        response.headers_mut().append(name, value.clone());
     }
     for (name, value) in explicit_headers {
         if let Some(name) = name {

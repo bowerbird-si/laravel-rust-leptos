@@ -1,6 +1,7 @@
 //! Access to the active Laravel HTTP request from Leptos views and server functions.
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::net::IpAddr;
 
 use http::{HeaderMap, Method, Uri, header};
@@ -17,7 +18,7 @@ use crate::runtime::ResponseOptions;
 /// The snapshot preserves trusted-proxy client IP, host, origin, headers, decrypted cookies, and
 /// a live clone of Laravel's [`Session`] handle so session writes inside a server function are
 /// persisted by `StartSession` when the response completes.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct LaravelRequest {
     method: Method,
     uri: Uri,
@@ -31,6 +32,15 @@ pub struct LaravelRequest {
     cookies: BTreeMap<String, String>,
     session: Option<Session>,
     csrf_token: Option<String>,
+}
+
+impl fmt::Debug for LaravelRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LaravelRequest")
+            .field("method", &self.method)
+            .field("is_secure", &self.is_secure)
+            .finish_non_exhaustive()
+    }
 }
 
 impl LaravelRequest {

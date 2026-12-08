@@ -14,7 +14,7 @@ description = "Leptos SSR, islands, server functions, and routing for Laravel fo
 status = "pre-release"          # pre-release until the first release, then alpha | beta | stable
 laravel = true
 maintenance = "active"          # active | maintenance | unmaintained
-security_sensitive = false
+security_sensitive = true
 trust_line = false              # the maintainers' decision; shows the trust line in the README
 used_in_bowerbird = false       # true only when Bowerbird runs it
 

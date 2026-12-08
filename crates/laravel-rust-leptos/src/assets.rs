@@ -1,18 +1,22 @@
 //! Serving and cache-busting `cargo-leptos` JS, WASM, and CSS assets.
 
-use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::io::Read;
+use std::path::Path;
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
 use axum::body::Body;
+use bytes::Bytes;
+use cap_std::{ambient_authority, fs::Dir};
 use http::{HeaderValue, Method, StatusCode, header};
 use laravel::embed::Embedded;
 use laravel::http::{Request, Response};
 use percent_encoding::percent_decode_str;
 use sha2::{Digest, Sha256};
 
+use crate::asset_path::is_safe_asset_path;
 use crate::config::LeptosConfig;
 
 /// Source of built `cargo-leptos` assets (`{output_name}.js`, `.wasm`, `.css`).
@@ -35,7 +39,7 @@ pub enum AssetSource {
 #[derive(Debug, Clone)]
 struct AssetRecord {
     hash: String,
-    contents: Cow<'static, [u8]>,
+    contents: Bytes,
 }
 
 /// Manages content-hashed URLs and HTTP serving for `cargo-leptos` output.
@@ -212,15 +216,13 @@ impl LeptosAssets {
         let body = if *request.method() == Method::HEAD {
             Body::empty()
         } else {
-            match asset.contents {
-                Cow::Borrowed(bytes) => Body::from(bytes),
-                Cow::Owned(bytes) => Body::from(bytes),
-            }
+            Body::from(asset.contents)
         };
 
         let mut builder = http::Response::builder()
             .status(StatusCode::OK)
             .header(header::CONTENT_TYPE, content_type)
+            .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
             .header(header::CONTENT_LENGTH, len)
             .header(header::CACHE_CONTROL, cache_control);
         if let Ok(etag_value) = HeaderValue::from_str(&etag_text) {
@@ -257,31 +259,33 @@ impl LeptosAssets {
         Some(record)
     }
 
-    fn read_source(&self, path: &str) -> Option<Cow<'static, [u8]>> {
+    fn read_source(&self, path: &str) -> Option<Bytes> {
         match &self.inner.source {
-            AssetSource::Filesystem(dir) => std::fs::read(dir.join(path)).ok().map(Cow::Owned),
+            AssetSource::Filesystem(dir) => read_public_file(dir, path),
             AssetSource::Embedded { files, fallback_dir } => {
                 if self.inner.debug
                     && let Some(dir) = fallback_dir
-                    && let Ok(bytes) = std::fs::read(dir.join(path))
+                    && let Some(bytes) = read_public_file(dir, path)
                 {
-                    return Some(Cow::Owned(bytes));
+                    return Some(bytes);
                 }
-                files.get(path).map(Cow::Borrowed)
+                files.get(path).map(Bytes::from_static)
             }
         }
     }
 }
 
-/// Validates a relative asset path, rejecting empty paths, hidden files, path traversal, and
-/// Windows separators or drive letters.
-#[must_use]
-pub(crate) fn is_safe_asset_path(path: &str) -> bool {
-    !path.is_empty()
-        && !path.contains('\0')
-        && path
-            .split('/')
-            .all(|segment| !segment.is_empty() && !segment.starts_with('.') && !segment.contains(['\\', ':']))
+fn read_public_file(root: &Path, path: &str) -> Option<Bytes> {
+    let dir = Dir::open_ambient_dir(root, ambient_authority()).ok()?;
+    // The deployment owns the asset directory. Use a capability-relative open so
+    // even a link inside that directory cannot redirect reads outside it.
+    if !dir.metadata(path).ok()?.is_file() {
+        return None;
+    }
+    let mut file = dir.open(path).ok()?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).ok()?;
+    Some(Bytes::from(bytes))
 }
 
 fn content_type_for(path: &str) -> &'static str {

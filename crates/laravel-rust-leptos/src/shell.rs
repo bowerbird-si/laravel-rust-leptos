@@ -82,8 +82,6 @@ pub struct ShellContext {
     pub csrf_token: Option<String>,
     /// Whether islands hydration mode is active.
     pub islands: bool,
-    /// Whether the Leptos islands router script should be included.
-    pub islands_router: bool,
 }
 
 impl ShellContext {
@@ -221,8 +219,8 @@ fn escape_attr(value: &str) -> String {
 }
 
 fn islands_bootstrap_script(js_url: &str, wasm_url: &str) -> String {
-    let js = serde_json::to_string(js_url).unwrap_or_else(|_| "\"/pkg/app.js\"".to_owned());
-    let wasm = serde_json::to_string(wasm_url).unwrap_or_else(|_| "\"/pkg/app.wasm\"".to_owned());
+    let js = script_string(js_url);
+    let wasm = script_string(wasm_url);
     // Matches Leptos 0.8's islands traversal protocol while loading content-hashed URLs.
     format!(
         r#"((j,w)=>{{let m=[];const i=c=>"requestIdleCallback"in window?requestIdleCallback(c):c();async function h(e,d,o){{const f=o[d];if(f){{const b=m[m.length-1];if(b)b();const r=f(e);if(r&&r.then)await r;}}}}async function t(n,o){{if(n.nodeType!==1)return;const g=n.tagName.toLowerCase();if(g==="leptos-island"){{await h(n,n.dataset.component||null,o);for(const c of n.children)await t(c,o);}}else if(g==="leptos-children"){{m.push(n.$$on_hydrate);for(const c of n.children)await t(c,o);m.pop();}}else{{for(const c of n.children)await t(c,o);}}}}i(()=>{{import(j).then(o=>{{o.default({{module_or_path:w}}).then(()=>{{o.hydrate();t(document.body,o);}});window.__hydrateIsland=(e,d)=>h(e,d,o);}});}});}})({js},{wasm});"#
@@ -230,7 +228,14 @@ fn islands_bootstrap_script(js_url: &str, wasm_url: &str) -> String {
 }
 
 fn full_hydration_bootstrap_script(js_url: &str, wasm_url: &str) -> String {
-    let js = serde_json::to_string(js_url).unwrap_or_else(|_| "\"/pkg/app.js\"".to_owned());
-    let wasm = serde_json::to_string(wasm_url).unwrap_or_else(|_| "\"/pkg/app.wasm\"".to_owned());
+    let js = script_string(js_url);
+    let wasm = script_string(wasm_url);
     format!(r#"import({js}).then(o=>o.default({{module_or_path:{wasm}}}).then(()=>o.hydrate()));"#)
+}
+
+fn script_string(value: &str) -> String {
+    // JSON string escaping is not sufficient in an HTML raw-text element.
+    serde_json::to_string(value)
+        .unwrap_or_default()
+        .replace('<', "\\u003c")
 }

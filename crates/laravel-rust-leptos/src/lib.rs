@@ -36,9 +36,15 @@ pub mod components;
 pub mod error;
 
 #[cfg(feature = "ssr")]
+mod asset_path;
+#[cfg(feature = "ssr")]
 pub mod assets;
 #[cfg(feature = "ssr")]
 pub mod config;
+#[cfg(feature = "ssr")]
+mod meta;
+#[cfg(feature = "ssr")]
+mod meta_title;
 #[cfg(feature = "ssr")]
 pub mod provider;
 #[cfg(feature = "ssr")]
@@ -51,6 +57,8 @@ pub mod router;
 pub mod runtime;
 #[cfg(feature = "ssr")]
 pub mod server_fns;
+#[cfg(feature = "ssr")]
+mod server_input;
 #[cfg(feature = "ssr")]
 pub mod shell;
 #[cfg(feature = "ssr")]
@@ -66,7 +74,9 @@ pub use crate::config::LeptosConfig;
 #[cfg(feature = "ssr")]
 pub use crate::provider::LeptosServiceProvider;
 #[cfg(feature = "ssr")]
-pub use crate::render::{LeptosResponse, render, render_async, render_fragment};
+pub use crate::render::{
+    LeptosResponse, RenderedLeptosResponse, render, render_async, render_fragment, render_fragment_async,
+};
 #[cfg(feature = "ssr")]
 pub use crate::request::{LaravelRequest, request, response_options, try_request};
 #[cfg(feature = "ssr")]
@@ -89,7 +99,9 @@ pub mod prelude {
     #[cfg(feature = "ssr")]
     pub use crate::provider::LeptosServiceProvider;
     #[cfg(feature = "ssr")]
-    pub use crate::render::{LeptosResponse, render, render_async, render_fragment};
+    pub use crate::render::{
+        LeptosResponse, RenderedLeptosResponse, render, render_async, render_fragment, render_fragment_async,
+    };
     #[cfg(feature = "ssr")]
     pub use crate::request::{LaravelRequest, request, response_options, try_request};
     #[cfg(feature = "ssr")]
