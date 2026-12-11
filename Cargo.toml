@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"
@@ -19,7 +19,7 @@ cap-std = "4"
 futures = "0.3"
 http = "1"
 hydration_context = "0.3"
-laravel-rust = { version = "0.2", default-features = false }
+laravel-rust = { version = "0.3", default-features = false }
 leptos = { version = "0.8", default-features = false }
 leptos_config = "0.8"
 leptos_macro = "0.8"

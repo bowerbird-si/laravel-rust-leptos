@@ -20,7 +20,7 @@ Leptos 0.8 SSR, islands, server functions, and routing for Laravel for Rust. Com
 ## Quick start
 
 ```shellscript
-cargo add laravel-rust-leptos@0.1
+cargo add laravel-rust-leptos@0.2
 cargo add leptos@0.8 --features ssr
 ```
 
@@ -53,7 +53,7 @@ See [Getting started](docs/getting-started.md) for the application setup and sep
 <!-- kit:compatibility -->
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
-| `laravel-rust-leptos` | `laravel-rust` 0.2 | 0.2.0 | 0.2.0 | 1.99 |
+| `laravel-rust-leptos` | `laravel-rust` 0.3 | 0.3.0 | 0.3.0 | 1.99 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->

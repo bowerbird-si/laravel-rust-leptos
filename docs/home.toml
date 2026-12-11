@@ -1,6 +1,6 @@
 tagline = "Leptos SSR and interactive islands inside Laravel for Rust."
 lead = "Render Leptos views from Laravel handlers, or mount a Leptos router as Laravel routes. Keep Laravel middleware and sessions while serving a versioned WASM bundle and testing the rendered HTML in process."
-install = "cargo add laravel-rust-leptos@0.1"
+install = "cargo add laravel-rust-leptos@0.2"
 
 [[feature]]
 title = "Keep Laravel in charge of routes"

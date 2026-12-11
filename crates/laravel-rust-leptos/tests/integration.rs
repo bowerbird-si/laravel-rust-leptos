@@ -337,7 +337,8 @@ async fn server_functions_run_inside_laravel_web_middleware_with_csrf_and_sessio
         .with_cookies_from(&initial)
         .form([("item_id", "7"), ("score", "5")])
         .await
-        .assert_status(419);
+        .assert_status(StatusCode::FORBIDDEN)
+        .assert_header("x-csrf-error", "token-mismatch");
 
     // Valid CSRF token passes middleware, sees trusted IP + tenant extension + persists session.
     let ok = app
