@@ -5,14 +5,14 @@ Install the adapter, register its Laravel service provider, and render a Leptos 
 ## Install
 
 For a server-only application, start with `cargo add laravel-rust-leptos@0.2` and add Leptos
-with its `ssr` feature. The SSR integration requires `laravel-rust` 0.3. For an application
+with its `ssr` feature. The SSR integration requires `laravel-rust` 0.4. For an application
 built with both SSR and WASM, use separate features so the browser never pulls in the Laravel
 server dependencies:
 
 ```toml
 [dependencies]
-laravel-rust = { version = "0.3", default-features = false, optional = true }
-laravel-rust-leptos = { version = "0.2", default-features = false, features = ["islands"] }
+laravel-rust = { version = "0.4", default-features = false, optional = true }
+laravel-rust-leptos = { version = "0.3", default-features = false, features = ["islands"] }
 leptos = { version = "0.8", default-features = false, features = ["islands"] }
 serde = { version = "1", features = ["derive"] }
 wasm-bindgen = "0.2"
