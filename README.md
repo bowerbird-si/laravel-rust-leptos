@@ -1,7 +1,7 @@
 # laravel-rust-leptos
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-leptos/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-leptos/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-leptos?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-leptos) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-leptos?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-leptos) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-rust-leptos/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-rust-leptos/actions/workflows/ci.yml) [![status: alpha](https://img.shields.io/badge/status-alpha-orange?style=flat)](#status-and-licence) [![crates.io](https://img.shields.io/crates/v/laravel-rust-leptos?style=flat&logo=rust&label=crates.io)](https://crates.io/crates/laravel-rust-leptos) [![docs.rs](https://img.shields.io/docsrs/laravel-rust-leptos?style=flat&logo=docsdotrs&label=docs.rs)](https://docs.rs/laravel-rust-leptos) [![MSRV 1.99](https://img.shields.io/badge/MSRV-1.99-blue?style=flat&logo=rust)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE) [![Discord](https://img.shields.io/badge/community-Discord-5865F2?style=flat&logo=discord)](https://bowerbird.si/community)
 <!-- /kit:badges -->
 
 Leptos 0.8 SSR, islands, server functions, and routing for Laravel for Rust. Community package, not affiliated with Laravel.
@@ -20,7 +20,7 @@ Leptos 0.8 SSR, islands, server functions, and routing for Laravel for Rust. Com
 ## Quick start
 
 ```shellscript
-cargo add laravel-rust-leptos@0.2
+cargo add laravel-rust-leptos@0.4
 cargo add leptos@0.8 --features ssr
 ```
 
@@ -53,7 +53,7 @@ See [Getting started](docs/getting-started.md) for the application setup and sep
 <!-- kit:compatibility -->
 | Crate | Framework | Lowest supported | Latest tested | MSRV |
 | --- | --- | --- | --- | --- |
-| `laravel-rust-leptos` | `laravel-rust` 0.4 | 0.4.0 | 0.4.0 | 1.99 |
+| `laravel-rust-leptos` | `laravel-rust` 0.5 | 0.5.0 | 0.5.0 | 1.99 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
